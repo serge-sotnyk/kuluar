@@ -15,10 +15,11 @@ function descend(hill: Hill, route: readonly number[], manner: Manner, x: number
 const byTime = (a: { t: number }, b: { t: number }): number => a.t - b.t;
 
 describe('the control descents of the test bench', () => {
-  // Measured by the owner's bench (prototype.html); 0.05 s of tolerance.
+  // The bench itself (prototype.html) gives 66.38 s and 5 falls, 55.77, 49.40 on mountain 29, and 59.76 s and 1 fall,
+  // 55.51, 49.29 on 54; so did this code until the new flight came (docs/decisions.md). 0.05 s of tolerance.
   it.each([
-    [29, [66.38, 5], [55.77, 0], [49.4, 0]],
-    [54, [59.76, 1], [55.51, 0], [49.29, 0]],
+    [29, [63.34, 4], [55.76, 0], [49.4, 0]],
+    [54, [56.97, 0], [55.52, 0], [49.29, 0]],
   ])('mountain %i', (seed, yurko, ksenia, dzvinka) => {
     const hill = measure(makeHill(seed, BENCH), BENCH_RULES);
     const { greedy, routes } = hill.plan;

@@ -52,3 +52,21 @@ export const BENCH: Land = {
   trees: { tries: 640, from: 0.12 },
   rocks: 120,
 };
+
+export const LANDS: Record<LandId, Land> = {
+  // Forests, low cliffs, few ridges: there is almost always a way on.
+  karpaty: {
+    ...BENCH, id: 'karpaty', cliff: { least: 3, span: 4.4 }, chutes: 0.16, woods: 0.3, round: 0.4, spines: 0.5,
+    trees: { tries: 1150, from: 0.04 }, rocks: 90,
+  },
+  // Deep snow: slower, and it forgives a landing. Birches everywhere, no ice.
+  japan: {
+    ...BENCH, id: 'japan', snow: { grip: [15.5, 7.5], friction: [0.1, 0.03], drag: [0.0074, 0.005], forgives: 1.5 },
+    cliff: { least: 3.5, span: 6 }, chutes: 0.18, woods: 0.26, round: 0.45, spines: 0.65, ice: [0.8, 1.1], trees: { tries: 1250, from: 0 }, rocks: 60,
+  },
+  // High cliffs, narrow couloirs, ice.
+  alps: { ...BENCH, id: 'alps', cliff: { least: 5, span: 5.4 }, chutes: 0.4, round: 0.75, chuteWidth: 6, spines: 0.8, ice: [0.16, 0.36], trees: { tries: 260, from: 0.2 }, rocks: 190 },
+  // Ridges between all the bands, the steepest and the fastest.
+  alaska: { ...BENCH, id: 'alaska', cliff: { least: 3.5, span: 6 }, chutes: 0.26, round: 0.85, spines: 1, steep: 1.12, ice: [0.32, 0.52], trees: { tries: 110, from: 0.25 }, rocks: 130 },
+};
+export const LAND_IDS: readonly LandId[] = ['karpaty', 'japan', 'alps', 'alaska'];

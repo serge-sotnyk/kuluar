@@ -94,6 +94,8 @@ function attempt(seed: number, n: number, land: Land): (Plan & { best: number })
         break;
       }
     }
+    // Where ridges stand between all the bands, a drawing without one of them is no good.
+    if (land.spines >= 1 && spines[k] == null) return null;
   }
   // No dead ends: from every pass there is somewhere to go on this side of the ridge.
   if (passes.some((p) => p.tier < tiers.length - 1 && spines[p.tier] != null && !at[p.tier + 1]!.some((q) => (q.x - spines[p.tier]!) * (p.x - spines[p.tier]!) > 0))) return null;

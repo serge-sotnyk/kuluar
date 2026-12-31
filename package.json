@@ -19,7 +19,6 @@
     "rides": "tsx tools/rides.ts",
     "e2e": "tsx tools/e2e/run.ts",
     "icons": "tsx tools/icons/make.ts",
-    "music": "tsx tools/music/serve.ts",
     "screenshots": "tsx tools/screenshots.ts"
   },
   "devDependencies": {

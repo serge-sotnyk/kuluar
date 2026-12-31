@@ -2,6 +2,7 @@
 // around. Numbers only, so that the worker can use it too.
 
 import type { LandId } from '../core/lands.ts';
+import { mix } from '../core/math.ts';
 import { norm, type Vec3 } from './vec.ts';
 
 export type TreeKind = 'spruce' | 'birch' | 'larch' | 'thin';
@@ -45,7 +46,7 @@ export const LOOKS: Record<LandId, Look> = {
   },
   // Snow comes down, the sun is a pale spot behind it, birches.
   japan: {
-    sun: norm([-0.62, 0.66, -0.42]), sunlight: [0.74, 0.68, 0.62], shade: [0.49, 0.54, 0.68], snow: [0.96, 0.97, 0.99], ice: [0.7, 0.84, 0.92], rock: [0.38, 0.38, 0.43],
+    sun: norm([-0.62, 0.66, -0.42]), sunlight: [0.8, 0.72, 0.64], shade: [0.42, 0.48, 0.65], snow: [0.96, 0.97, 0.99], ice: [0.7, 0.84, 0.92], rock: [0.38, 0.38, 0.43],
     fog: [0.83, 0.86, 0.92], haze: 0.0013, mist: 0.6, zenith: [0.62, 0.7, 0.82], middle: [0.8, 0.84, 0.91], horizon: [0.95, 0.91, 0.9], glow: [0.6, 0.5, 0.42],
     tree: 'birch', house: 'torii', needles: [0.55, 0.5, 0.52], flakes: 1, wind: 0.8, far: { high: 330, sharp: 0.3, bare: 0.1, sea: false, woods: 0.7 },
   },
@@ -62,3 +63,36 @@ export const LOOKS: Record<LandId, Look> = {
     tree: 'thin', house: 'cabin', needles: [0.12, 0.19, 0.2], flakes: 0.2, wind: 3.2, far: { high: 520, sharp: 0.75, bare: 0.4, sea: true, woods: 0.25 },
   },
 };
+
+export type Weather = 'clear' | 'snow' | 'mist';
+/** Out of ten mountains so many have snowfall and so many mist; the others are clear. */
+const OFTEN: Record<LandId, [snow: number, mist: number]> = { karpaty: [2, 2], japan: [7, 1], alps: [1, 1], alaska: [2, 1] };
+
+/** The weather belongs to the mountain, like everything else that comes from its number. */
+export function weatherOf(land: LandId, seed: number): Weather {
+  const [snow, mist] = OFTEN[land];
+  const k = mix(seed, 61) % 10;
+  return k < snow ? 'snow' : k < snow + mist ? 'mist' : 'clear';
+}
+
+const towards = (a: Vec3, b: Vec3, k: number): Vec3 => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
+const PALE: Vec3 = [0.86, 0.88, 0.94];
+
+/** The land in this weather. The relief must stay readable: the sun never goes out. */
+export function lookOf(land: LandId, seed: number): Look {
+  const base = LOOKS[land];
+  const weather = weatherOf(land, seed);
+  if (land === 'japan') {
+    // This land is painted in a snowfall; a day without it is the exception.
+    if (weather === 'snow') return base;
+    return { ...base, sunlight: [1.1, 0.9, 0.7], shade: [0.38, 0.46, 0.68], flakes: 0.3, haze: weather === 'mist' ? 0.0011 : 0.0007, mist: weather === 'mist' ? 1 : 0.6, zenith: [0.4, 0.56, 0.82], middle: [0.74, 0.8, 0.93], horizon: [1, 0.87, 0.78] };
+  }
+  if (weather === 'snow') {
+    return {
+      ...base, flakes: 1, wind: base.wind * 1.3, haze: base.haze + 0.0006, sunlight: towards(base.sunlight, [0.78, 0.7, 0.62], 0.7), shade: towards(base.shade, [0.5, 0.54, 0.67], 0.6),
+      fog: towards(base.fog, PALE, 0.6), zenith: towards(base.zenith, [0.6, 0.67, 0.8], 0.75), middle: towards(base.middle, [0.8, 0.83, 0.9], 0.75), horizon: towards(base.horizon, [0.95, 0.9, 0.88], 0.6), glow: towards(base.glow, [0.5, 0.44, 0.4], 0.6),
+    };
+  }
+  if (weather === 'mist') return { ...base, mist: 1, haze: base.haze * 1.7, flakes: base.flakes * 0.5, sunlight: towards(base.sunlight, [1, 0.84, 0.66], 0.5), shade: towards(base.shade, [0.42, 0.48, 0.67], 0.4), fog: towards(base.fog, PALE, 0.4) };
+  return base;
+}

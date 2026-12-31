@@ -55,7 +55,7 @@ export class Recorder {
       this.falls.push(b.t);
     }
     if (this.n++ % EVERY) return;
-    this.rows.push(b.x, b.y, b.d, b.th, b.e, b.air, b.down, b.squash, b.crouch, b.slip, b.vx, b.vy, b.vd, (cmd.brake ? 1 : 0) + (b.tuck ? 2 : 0));
+    this.rows.push(b.x, b.y, b.d, b.th, b.e, b.air, b.down, b.squash, b.crouch, b.slip, b.vx, b.vy, b.vd, (cmd.brake ? 1 : 0) + (b.tuck ? 2 : 0) + b.lost * 4);
   }
   tape(t: number): Tape {
     return { rate: RATE, t, falls: this.falls, data: new Float32Array(this.rows) };
@@ -119,4 +119,40 @@ export function lineOf(tape: Tape): Float32Array<ArrayBuffer> {
     out.push(data[p]!, data[p + 1]!, data[p + 2]!, i / rate);
   }
   return new Float32Array(out);
+}
+
+// ---- A tape small enough for the browser's storage ----
+
+const SMALL_RATE = 10;
+/** What is kept of a frame, and how fine: x, y, d, th, e, air, down, vx, vy, vd, and the flags with the lost ski. */
+const KEPT: readonly [field: number, scale: number][] = [[0, 20], [1, 20], [2, 20], [3, 8000], [4, 30000], [5, 1000], [6, 10000], [10, 300], [11, 300], [12, 300], [13, 1]];
+
+/** Ten frames a second in whole numbers, as text: about 15 KB a descent. */
+export function pack(tape: Tape): string {
+  const m = tape.data.length / FIELDS;
+  const step = Math.round(tape.rate / SMALL_RATE);
+  const n = Math.ceil(m / step);
+  const small = new Int16Array(n * KEPT.length);
+  for (let i = 0; i < n; i++) KEPT.forEach(([f, k], c) => (small[i * KEPT.length + c] = clamp(Math.round(tape.data[Math.min(m - 1, i * step) * FIELDS + f]! * k), -32767, 32767)));
+  const bytes = new Uint8Array(small.buffer);
+  let s = '';
+  for (let i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]!);
+  return btoa(s);
+}
+
+/** Null when the text is damaged. */
+export function unpack(text: string, t: number): Tape | null {
+  try {
+    const s = atob(text);
+    const n = s.length / 2 / KEPT.length;
+    // Its length must be the length of the descent: a piece of a tape is not a tape.
+    if (!n || n !== Math.floor(n) || Math.abs(n / SMALL_RATE - t) > 1) return null;
+    const bytes = Uint8Array.from(s, (c) => c.charCodeAt(0));
+    const small = new Int16Array(bytes.buffer);
+    const data = new Float32Array(n * FIELDS);
+    for (let i = 0; i < n; i++) KEPT.forEach(([f, k], c) => (data[i * FIELDS + f] = small[i * KEPT.length + c]! / k));
+    return { rate: SMALL_RATE, t, falls: [], data };
+  } catch {
+    return null;
+  }
 }

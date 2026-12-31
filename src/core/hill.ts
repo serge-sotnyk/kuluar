@@ -134,6 +134,19 @@ export class Hill {
     return null;
   }
 
+  /** Trunks and stones down the hill from here, within so many metres. */
+  ahead(x: number, d: number, reach: number): Obstacle[] {
+    const out: Obstacle[] = [];
+    for (let r = (d / CELL) | 0; r <= (d + reach) / CELL; r++) {
+      // Cut towards zero, as `cell` does it.
+      for (let c = ((x - reach) / CELL) | 0; c <= (((x + reach) / CELL) | 0); c++) {
+        const list = this.cells[r * COLS + c + COLS / 2 + COLS * 2];
+        if (list) for (const o of list) if (o.thing.d > d - 1 && Math.hypot(o.thing.x - x, o.thing.d - d) < reach) out.push(o);
+      }
+    }
+    return out;
+  }
+
   lip(x: number, tier: number): number {
     return lipOf(this.plan, x, tier);
   }

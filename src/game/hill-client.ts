@@ -17,12 +17,11 @@ export class HillClient {
     };
     const here = (): void => {
       setTimeout(() => {
-        if (id === this.id) make(full, listen);
+        if (id === this.id) void make(full, listen, () => id !== this.id);
       }, 30);
     };
     if (!this.broken) {
       try {
-        // The old mountain is not needed any more: do not wait for its rivals.
         this.worker ??= new Worker(new URL('./hill-worker.ts', import.meta.url), { type: 'module' });
         this.worker.onmessage = (e: MessageEvent<HillReply>) => listen(e.data);
         this.worker.onerror = () => {

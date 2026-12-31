@@ -49,7 +49,7 @@ export interface RideScene {
   /** The skis point where the skier flies: 0..1. */
   straight: number;
   /** A ski that slides away on its own. */
-  ski: { x: number; d: number; th: number; roll: number } | null;
+  ski: { x: number; d: number; th: number; roll: number; /** It stands in the snow and waits. */ stuck: boolean } | null;
 }
 
 export interface Line { role: number; /** x, y, d and the time of every point. */ points: Float32Array; falls: readonly number[] }
@@ -78,6 +78,11 @@ class Track {
   clear(): void {
     this.at = this.count = 0;
     this.last = null;
+  }
+
+  /** After a lost context the old buffer is nobody's: there is nothing to draw until the next piece. */
+  drawable(r: Renderer): boolean {
+    return this.buffer !== null && this.count > 0 && this.generation === r.generation;
   }
 
   add(r: Renderer, hill: Hill, m: Moving, color: Vec3): void {
@@ -177,7 +182,7 @@ class Actor {
   private sun = 0;
   private spill = 0;
 
-  constructor(readonly role: Role) {
+  constructor(public role: Role) {
     this.colors = palette(role.outfit);
   }
 
@@ -228,6 +233,8 @@ export class Stage {
   look: Look | null = null;
   view: View | null = null;
   private actors: Actor[] = [];
+  /** Everybody who has been here: their shapes and tracks are used again, not made anew for every race. */
+  private readonly known = new Map<Outfit, Actor>();
   private readonly lit = new Stream(2600);
   private readonly flat = new Stream(16000);
   private readonly spray = new Spray();
@@ -253,7 +260,12 @@ export class Stage {
   }
 
   setRoles(roles: readonly Role[], metre: string): void {
-    this.actors = roles.map((r) => new Actor(r));
+    this.actors = roles.map((r) => {
+      const a = this.known.get(r.outfit) ?? new Actor(r);
+      this.known.set(r.outfit, a);
+      a.role = r;
+      return a;
+    });
     this.sprites.paint(roles.map((r) => ({ text: r.name, color: `rgb(${r.color.map((c) => Math.round(c * 225)).join()})` })), metre);
   }
 
@@ -301,9 +313,12 @@ export class Stage {
     s.others.forEach((m, i) => {
       const a = actors[i + 1];
       if (!a || !m) return;
-      const from = Math.hypot(m.x - this.chase.x, m.y - this.chase.y, m.d - this.chase.d);
-      const near = Math.abs(m.d - s.me.d) < 260;
-      cast.push({ a, m, shown: near && from > own * 0.86 });
+      // Along the look from the camera to the player, and aside from it.
+      const [dx, dy, dd] = [m.x - this.chase.x, m.y - this.chase.y, m.d - this.chase.d];
+      const along = (dx * (s.me.x - this.chase.x) + dy * (s.me.y - this.chase.y) + dd * (s.me.d - this.chase.d)) / own;
+      const aside = Math.sqrt(Math.max(0, dx * dx + dy * dy + dd * dd - along * along));
+      const covers = along < own * 0.55 || (along < own * 1.02 && aside < 1.9);
+      cast.push({ a, m, shown: Math.abs(m.d - s.me.d) < 260 && !covers });
     });
     for (const { a, m, shown } of cast) {
       if (!a.role.ghost) {
@@ -323,7 +338,7 @@ export class Stage {
     this.flat.count = 0;
     for (const { m, shown } of cast) if (shown) this.spot(m);
     if (s.landing) this.target(s.landing);
-    r.flats(d, false, cast.filter((c) => !c.a.role.ghost).map((c) => c.a.track), this.flat);
+    r.flats(d, false, cast.filter((c) => !c.a.role.ghost).map((c) => c.a.track).filter((t) => t.drawable(r)), this.flat);
 
     this.lit.count = 0;
     const ghosts: typeof cast = [];
@@ -370,6 +385,7 @@ export class Stage {
     const { round } = this.renderer.spec;
     if (!a.mesh || a.round !== round) {
       const { data, count } = buildFigure(a.role.outfit, round);
+      if (a.mesh) this.renderer.drop(a.mesh);
       a.mesh = this.renderer.mesh(data, count);
       a.round = round;
     }
@@ -475,10 +491,12 @@ export class Stage {
     const n: Vec3 = [0, 1, 0];
     hill.normal(k.x, k.d, n);
     const up: Vec3 = [n[0], n[1], -n[2]];
-    const f = norm(cross(cross(up, [Math.sin(k.th), 0, -Math.cos(k.th)]), up));
-    const r = cross(f, up);
-    const o: Vec3 = [k.x, hill.height(k.x, k.d) + 0.12 + Math.abs(Math.sin(k.roll)) * 0.25, -k.d];
-    const p = (x: number, z: number, y = 0): Vec3 => add(add(add(o, r, x * SIZE), f, z * SIZE), up, y);
+    const slope = norm(cross(cross(up, [Math.sin(k.th), 0, -Math.cos(k.th)]), up));
+    const [f, top]: [Vec3, Vec3] = k.stuck ? [norm([0.16, 1, 0.1]), [0, 0, 1]] : [slope, up];
+    const r = norm(cross(f, top));
+    const o: Vec3 = [k.x, hill.height(k.x, k.d) + (k.stuck ? 0.75 : 0.12 + Math.abs(Math.sin(k.roll)) * 0.25), -k.d];
+    const wide = k.stuck ? 1.7 : 1;
+    const p = (x: number, z: number, y = 0): Vec3 => add(add(add(o, r, x * SIZE * wide), f, z * SIZE), top, y);
     const c = a.role.outfit.skis;
     for (const [z0, z1, y0, y1, color] of [[-0.9, 0.85, 0, 0, c], [0.85, 1.1, 0, 0.16, a.role.outfit.scarf]] as const) {
       this.lit.tri(p(-0.07, z0, y0), p(0.07, z0, y0), p(0.07, z1, y1), up, color, 0.5);
@@ -504,32 +522,47 @@ export class Stage {
         q.streak(W / 2 + c * from, H * 0.45 + z * from, W / 2 + c * (from + l), H * 0.45 + z * (from + l), 2 * k, [0.3, 0.38, 0.64], a);
       }
     }
+    // Nobody's name may lie on the player.
+    const [mine, feet] = [this.at(s.me.x, s.me.y + 2.9, s.me.d), this.at(s.me.x, s.me.y - 0.4, s.me.d)];
     cast.forEach(({ a, m }, i) => {
       if (i === 0 || Math.abs(m.d - s.me.d) > 240) return;
       const p = this.at(m.x, m.y + 3.1, m.d);
+      if (p[1] > mine[1] && p[1] - (24 * unit) / k < feet[1] && Math.abs(p[0] - mine[0]) < (60 * unit) / k) return;
       if (p[2] < 7 || p[2] > 240 || p[0] * k < 20 || p[0] * k > W - 20) return;
       q.name(this.actors.indexOf(a), p[0] * k, p[1] * k, 24 * unit, a.role.ghost ? 0.6 : 1);
     });
-    for (const f of s.signs) {
+    // The nearest sign keeps its place, the farther ones move aside from it.
+    const signs: { f: Sign | null; x: number; y: number; size: number }[] = [];
+    const aside = (x: number, y: number, size: number): number => {
+      for (const o of signs) {
+        const room = (o.size + size) * 0.56;
+        if (Math.abs(x - o.x) < room && Math.abs(y - o.y) < o.size + size) x = o.x + (x < o.x ? -room : room);
+      }
+      return clamp(x, size * 0.8, W - size * 0.8);
+    };
+    if (s.ski) {
+      // High enough to leave the ski itself in sight.
+      const p = this.at(s.ski.x, this.hill!.height(s.ski.x, s.ski.d) + 4.5, s.ski.d);
+      const size = 40 * unit;
+      if (p[2] > 6 && s.ski.d > s.me.d) signs.push({ f: null, x: clamp(p[0] * k, size, W - size), y: clamp(p[1] * k, H * 0.3 + size, H * 0.7), size });
+    }
+    for (const f of [...s.signs].sort((a, b) => a.far - b.far)) {
       const p = this.at(f.x, this.hill!.height(f.x, f.d) + 11, f.d);
       if (p[2] < 14 || f.far < 4 || f.far > 330) continue;
       const size = 46 * unit * clamp(1.5 - f.far / 300, 0.8, 1.35) * (f.alarm ? 1.16 + 0.1 * Math.sin(this.time * 14) : 1);
-      const x = clamp(p[0] * k, size * 0.8, W - size * 0.8);
-      const y = clamp(p[1] * k, H * 0.14 + size, H * 0.62);
-      q.mark(f.limit ? (f.alarm ? 'alarm' : 'sign') : Sprites.of(f.type), x, y - size * 0.5, size);
+      // Below the words in the middle of the screen: «Brake!» must not cover the number it is about.
+      const y = clamp(p[1] * k, H * 0.3 + size, H * 0.62);
+      signs.push({ f, x: aside(p[0] * k, y, size), y, size });
+    }
+    for (const { f, x, y, size } of signs.reverse()) {
+      if (!f) {
+        q.mark('ski', x, y - size * 0.5, size);
+        this.distance(Math.round(s.ski!.d - s.me.d), x, y, unit);
+        continue;
+      }
+      q.mark(f.limit ? (f.alarm ? 'alarm' : 'sign') : Sprites.of(f.type === 'cliff' ? 'open' : f.type), x, y - size * 0.5, size);
       if (f.limit) q.number(String(f.limit), x, y - size * 0.5 + size * 0.155, size * 0.4, f.alarm ? [1, 1, 1] : INK);
       this.distance(Math.round(f.far), x, y, unit);
-    }
-    if (s.ski) {
-      const p = this.at(s.ski.x, this.hill!.height(s.ski.x, s.ski.d) + 2.5, s.ski.d);
-      const far = s.ski.d - s.me.d;
-      if (p[2] > 6 && far > 0) {
-        const size = 40 * unit;
-        const x = clamp(p[0] * k, size, W - size);
-        const y = clamp(p[1] * k, H * 0.14 + size, H * 0.7);
-        q.mark('ski', x, y - size * 0.5, size);
-        this.distance(Math.round(far), x, y, unit);
-      }
     }
     q.flush();
   }

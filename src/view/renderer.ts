@@ -452,6 +452,13 @@ export class Renderer {
     return m;
   }
 
+  /** Forgets a shape that will not be drawn any more. */
+  drop(m: FigureMesh): void {
+    if (m.buffer && this.gl && !this.lost) this.gl.deleteBuffer(m.buffer);
+    m.buffer = null;
+    this.meshes.delete(m);
+  }
+
   /** `plane`: the ground under the skier for a shadow; `ghost`: how much of a transparent one is seen. */
   figure(m: FigureMesh, bones: Float32Array, colors: Float32Array, o: { light: number; glow?: number; plane?: readonly [Vec3, number]; ghost?: number }): void {
     const gl = this.gl!;

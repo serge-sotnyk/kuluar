@@ -1,5 +1,6 @@
 // The skier: one fixed step of 1/120 s, the same for a person, a rival and a
-// ghost. The numbers come from the owner's test bench (prototype.html).
+// ghost. The numbers on the snow come from the owner's test bench
+// (prototype.html); the flight is from the assignment, section 5.
 // Do not change one without the control descents (ski.test.ts).
 
 import type { Hill, Vec3 } from './hill.ts';
@@ -13,6 +14,26 @@ export const SOFT = 3.2;
 export const WINDOW = 0.42;
 /** How long one slides after a fall, s. */
 export const DOWN = 1.5;
+
+/** Off the edge in an arc: how fast one goes on turning, rad/s for full edging. */
+const SPIN = 1.3;
+/** What the arms and shoulders do about it, rad/s², and how the turning dies away by itself, 1/s. */
+const TWIST = 4;
+const CALM = 0.5;
+/** Skis along the way within this angle: the legs stand up to CLEAN m/s more. Then less by ASKEW for every radian. */
+export const STRAIGHT = Math.PI / 18;
+export const CLEAN = 1.4;
+const ASKEW = 5;
+/** Nobody stands with the skis across the way. */
+const ACROSS = Math.PI / 3;
+/** A blow after which a ski comes off, m/s. */
+export const TEARS = 18;
+/** On one ski: a part of the grip, and the top speed, m/s. */
+const ONE_GRIP = 0.6;
+const ONE_SPEED = 60 / 3.6;
+
+/** How much more than `legs` one stands with the skis turned away by this angle. */
+export const margin = (off: number): number => (off < STRAIGHT ? CLEAN * (1 - off / STRAIGHT) : -ASKEW * (off - STRAIGHT));
 
 /** What depends on the level and the land. */
 export interface Rules {
@@ -32,11 +53,24 @@ export interface Command {
 export type FallCause = 'rock' | 'hard' | 'side' | 'tree' | 'stone';
 export type SkiEvent =
   | { type: 'hop' }
-  | { type: 'land'; air: number; impact: number; soft: boolean }
+  | { type: 'land'; air: number; impact: number; soft: boolean; /** The skis stood along the way. */ clean: boolean; /** Harder than the legs stand: only the skis and the knees saved it. */ saved: boolean }
   | { type: 'fall'; why: FallCause; impact: number }
+  | { type: 'off' }
+  | { type: 'on' }
   | { type: 'up' }
   | { type: 'tier'; tier: number; /** The pass that was used, if any. */ pass: number }
   | { type: 'end' };
+
+/** A ski that came off: slides down by itself, sticks in the snow and waits. */
+export interface Loose {
+  x: number;
+  d: number;
+  /** Its speed, m/s; 0 when it stands in the snow. */
+  v: number;
+  /** Where it is going to stop. */
+  toX: number;
+  toD: number;
+}
 
 export interface Skier {
   x: number;
@@ -51,6 +85,8 @@ export interface Skier {
   e: number;
   /** Seconds in the air; 0 on the ground. */
   air: number;
+  /** Turning in the air, rad/s. */
+  spin: number;
   /** Seconds left of lying after a fall. */
   down: number;
   /** Seconds after getting up while nothing knocks one down. */
@@ -70,13 +106,16 @@ export interface Skier {
   tier: number;
   falls: number;
   impact: number;
+  /** Which ski is gone: 0 none, 1 the left, 2 the right; and where it is. */
+  lost: number;
+  loose: Loose | null;
   /** The time at the finish, or 0. */
   done: number;
 }
 
 export const skier = (hill: Hill, x = 0): Skier => ({
-  x, d: 4, y: hill.height(x, 4), vx: 0, vy: 0, vd: 5, th: 0, e: 0, air: 0, down: 0, safe: 0, crouch: 0, squash: 0, slip: 0, stall: 0,
-  held: false, tuck: false, tuckAt: -9, onRock: 0, t: 0, tier: 0, falls: 0, impact: 0, done: 0,
+  x, d: 4, y: hill.height(x, 4), vx: 0, vy: 0, vd: 5, th: 0, e: 0, air: 0, spin: 0, down: 0, safe: 0, crouch: 0, squash: 0, slip: 0, stall: 0,
+  held: false, tuck: false, tuckAt: -9, onRock: 0, t: 0, tier: 0, falls: 0, impact: 0, lost: 0, loose: null, done: 0,
 });
 
 export const speedOf = (b: Skier): number => Math.hypot(b.vx, b.vy, b.vd);
@@ -94,11 +133,17 @@ export function ski(b: Skier, cmd: Command, hill: Hill, rules: Rules): readonly 
     b.air = 0;
     b.crouch = 0;
     tell({ type: 'fall', why, impact });
+    if (impact > TEARS && !b.lost) {
+      b.lost = b.falls & 1 ? 1 : 2;
+      b.loose = { x: b.x, d: b.d, v: Math.max(9, Math.hypot(b.vx, b.vd) * 0.7), ...rest(b, hill) };
+      tell({ type: 'off' });
+    }
   };
 
   b.t += DT;
   b.e += (cmd.e - b.e) * DT * (Math.abs(cmd.e) > Math.abs(b.e) ? 7 : 11);
   b.squash *= 1 - 5 * DT;
+  if (b.loose) chase(b, b.loose, hill, tell);
   if (b.down > 0) {
     slide(b, hill, tell);
   } else {
@@ -111,6 +156,43 @@ export function ski(b: Skier, cmd: Command, hill: Hill, rules: Rules): readonly 
 
 type Tell = (e: SkiEvent) => void;
 type Fall = (why: FallCause, impact?: number) => void;
+
+/** Where a loose ski will stop: on this side of the next cliff, and not on a ridge. */
+function rest(b: Skier, hill: Hill): { toX: number; toD: number } {
+  const { tiers } = hill.plan;
+  let toX = clamp(b.x + b.vx * 0.6, -FIELD + 25, FIELD - 25);
+  let toD = b.d + 52;
+  tiers.forEach((_, k) => {
+    // Never right before a cliff: a skier has to brake there, not to look for a ski.
+    const lip = hill.lip(toX, k);
+    if (toD > lip - 40 && toD < lip + 24) toD = lip + 24;
+  });
+  toD = Math.min(toD, hill.end - 12);
+  for (let i = 0; i < 12 && (hill.ridge(toX, toD) > 0.5 || hill.hit(toX, toD)); i++) toX += toX > 0 ? -4 : 4;
+  return { toX, toD };
+}
+
+/** The ski runs away, waits in the snow, and if it is passed by, runs after its owner and overtakes them. */
+function chase(b: Skier, s: Loose, hill: Hill, tell: Tell): void {
+  if (s.v) {
+    const left = s.toD - s.d;
+    s.v = Math.min(s.v + 3 * DT, Math.max(7, left * 1.3));
+    s.x += (s.toX - s.x) * Math.min(1, (s.v * DT) / Math.max(left, 1));
+    s.d += s.v * DT;
+    if (s.d >= s.toD) {
+      s.d = s.toD;
+      s.v = 0;
+    }
+  }
+  if (b.down || b.done) return;
+  if (Math.abs(b.d - s.d) < 2.5 && Math.abs(b.x - s.x) < 7 && !s.v) {
+    b.loose = null;
+    b.lost = 0;
+    tell({ type: 'on' });
+  } else if (!s.v && b.d > s.d + 9) {
+    Object.assign(s, rest(b, hill), { v: speedOf(b) + 12 });
+  }
+}
 
 /** After a fall: slides on the back and gets up. */
 function slide(b: Skier, hill: Hill, tell: Tell): void {
@@ -140,7 +222,7 @@ function ride(b: Skier, cmd: Command, hill: Hill, tell: Tell, fall: Fall): void 
   const ice = hill.iceAt(b.x, b.d);
   const speed = speedOf(b);
   const { grip: grips, friction, drag } = hill.land.snow;
-  const grip = lerp(grips[0], grips[1], ice);
+  const grip = lerp(grips[0], grips[1], ice) * (b.lost ? ONE_GRIP : 1);
   const sin = Math.sin(b.th);
   const cos = Math.cos(b.th);
   // The skis turn a little faster than the edge holds: a full press skids and brakes.
@@ -187,7 +269,7 @@ function ride(b: Skier, cmd: Command, hill: Hill, tell: Tell, fall: Fall): void 
   }
   const s = speedOf(b);
   const loss =
-    (lerp(friction[0], friction[1], ice) * G * n[1] + lerp(drag[0], drag[1], ice) * s * s * (b.crouch ? 0.8 : 1) + (cmd.brake ? lerp(9.2, 4.2, ice) : 0) + angle * 3) * DT;
+    (lerp(friction[0], friction[1], ice) * G * n[1] + lerp(drag[0], drag[1], ice) * s * s * (b.crouch ? 0.8 : 1) + (cmd.brake ? lerp(9.2, 4.2, ice) : 0) + angle * 3 + (b.lost ? Math.max(0, s - ONE_SPEED) * 5 : 0)) * DT;
   if (s > 0) {
     const k = Math.max(0, s - loss) / s;
     b.vx *= k;
@@ -220,8 +302,10 @@ function ride(b: Skier, cmd: Command, hill: Hill, tell: Tell, fall: Fall): void 
   b.d += b.vd * DT;
   b.y += b.vy * DT;
   const ground = hill.height(b.x, b.d);
-  if (b.air || b.y - ground > 0.09 + speed * 0.004) b.air ||= DT;
-  else b.y = ground;
+  if (b.air || b.y - ground > 0.09 + speed * 0.004) {
+    b.air ||= DT;
+    b.spin = b.e * SPIN;
+  } else b.y = ground;
   // Rock under the skis: a wall, not just a steep place.
   const wall = n[1] < 0.6 && !b.air && !(b.safe > 0) && hill.height(b.x - (b.vx / speed) * 0.4, b.d - (b.vd / speed) * 0.4) - hill.height(b.x + (b.vx / speed) * 0.4, b.d + (b.vd / speed) * 0.4) > 1.35;
   b.onRock = wall ? b.onRock + DT : 0;
@@ -233,7 +317,8 @@ function ride(b: Skier, cmd: Command, hill: Hill, tell: Tell, fall: Fall): void 
 function fly(b: Skier, cmd: Command, hill: Hill, rules: Rules, tell: Tell, fall: Fall): void {
   const speed = speedOf(b);
   b.vy -= G * DT;
-  b.th = wrap(b.th + b.e * 1.5 * DT);
+  b.spin += (cmd.e * TWIST - b.spin * CALM) * DT;
+  b.th = wrap(b.th + b.spin * DT);
   const k = 1 - 0.012 * DT * speed;
   b.vx *= k;
   b.vd *= k;
@@ -260,8 +345,11 @@ function fly(b: Skier, cmd: Command, hill: Hill, rules: Rules, tell: Tell, fall:
     b.tuck = false;
     b.held = true;
     b.impact = impact;
-    if (impact > rules.legs + (soft ? SOFT : 0)) fall('hard', impact);
-    else if (off > 1.05 && speed > 6) fall('side', impact);
+    const legs = rules.legs + (soft ? SOFT : 0);
+    // Slower than a walk the way one moves means nothing.
+    if (off > ACROSS && speed > 2) fall('side', impact);
+    // Straight skis would have stood it: it is the turning that is to blame.
+    else if (impact > legs + margin(off)) fall(impact > legs ? 'hard' : 'side', impact);
     else {
       b.vx += impact * n[0];
       b.vy += impact * n[1];
@@ -271,7 +359,7 @@ function fly(b: Skier, cmd: Command, hill: Hill, rules: Rules, tell: Tell, fall:
       b.vx *= keep;
       b.vy *= keep;
       b.vd *= keep;
-      if (air > 0.45) tell({ type: 'land', air, impact, soft });
+      if (air > 0.45) tell({ type: 'land', air, impact, soft, clean: off < STRAIGHT, saved: impact > rules.legs });
     }
   }
   bump(b, hill, speed, fall);

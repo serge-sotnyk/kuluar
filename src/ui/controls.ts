@@ -7,6 +7,8 @@ import type { Command } from '../core/ski.ts';
 /** Pixels of the mouse from where it was at the start to a full press, and how far the start follows it. */
 const MOUSE = 150;
 const FOLLOW = 190;
+/** The least way to a full press, for a mouse that started near the edge of the window. */
+const NARROW = 45;
 /** The same for a finger. */
 const FINGER = 62;
 const FINGER_FOLLOW = 82;
@@ -56,7 +58,10 @@ export class Controls {
     window.addEventListener('pointermove', (e) => {
       if (e.pointerType === 'mouse') {
         if (this.mouse) {
+          const step = e.clientX - this.mouse.at;
           this.mouse.at = e.clientX;
+          // From the very edge the start comes along, until there is some room behind it.
+          if ((step > 0 ? this.mouse.from : innerWidth - this.mouse.from) < NARROW + 8) this.mouse.from += step / 2;
           this.mouse.from = clamp(this.mouse.from, e.clientX - FOLLOW, e.clientX + FOLLOW);
         } else this.mouse = { at: e.clientX, from: e.clientX };
         if (riding() && Math.abs(this.mouse.at - this.mouse.from) > 12) this.kind = 'mouse';
@@ -125,8 +130,11 @@ export class Controls {
       const f = fingers.filter((q) => !q.pad).pop() ?? fingers.find((q) => q.moved);
       if (f) e = f.moved ? f.e : 0;
       else if (this.mouse && !this.keys.size && this.kind === 'mouse') {
-        const q = (this.mouse.at - this.mouse.from) / MOUSE;
-        e = clamp(Math.sign(q) * Math.max(0, Math.abs(q) - REST), -1, 1);
+        const { at, from } = this.mouse;
+        // «Again» lies by the left edge of the window, and beyond the edge the mouse is not seen: a full press has to fit before it.
+        const room = (at < from ? from : innerWidth - from) - 8;
+        const q = (at - from) / clamp(room, NARROW, MOUSE);
+        e = clamp(Math.sign(q) * (Math.max(0, Math.abs(q) - REST) / (1 - REST)), -1, 1);
       }
     }
     return { e, brake: this.held(BRAKE) || has('brake'), hop: this.held(HOP) || has('hop') };
