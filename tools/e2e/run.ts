@@ -63,6 +63,11 @@ class Player {
         if (r.left < -1 || r.top < -1 || r.right > innerWidth + 1 || r.bottom > innerHeight + 1) out.push(`outside the screen: ${about}`);
         if (getComputedStyle(el).display !== 'inline' && el.scrollWidth > el.clientWidth + 2 && !el.querySelector('.flag') && !el.classList.contains('labels')) out.push(`does not fit: ${about}`);
       }
+      const labels = [...document.querySelectorAll<HTMLElement>('.pass')].map((el) => ({ el, r: el.getBoundingClientRect() }));
+      labels.forEach((a, i) => labels.slice(0, i).forEach((b) => {
+        const [w, h] = [Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left), Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top)];
+        if (w > 3 && h > 3) out.push(`one label covers another: “${a.el.textContent}” and “${b.el.textContent}”`);
+      }));
       if (document.documentElement.scrollHeight > innerHeight + 1) out.push('the page scrolls');
       return [...new Set(out)].slice(0, 5);
     });
@@ -377,6 +382,19 @@ const SCENARIOS: Record<string, (b: Browser, done: (p: Player) => void) => Promi
         await p.open(`?seed=54&land=alps&level=2&${query}`);
         await p.screen('scout');
         await p.shot('scout');
+        // The labels of other mountains, with flags on them.
+        if (lang === 'uk') {
+          for (const [i, land] of (['karpaty', 'japan', 'alps', 'alaska', 'karpaty', 'alps'] as const).entries()) {
+            await p.page.evaluate(([to, n]) => {
+              kuluar.home();
+              kuluar.change({ land: to, level: n % 2 === 0 ? 0 : 1 });
+              kuluar.newHill();
+            }, [land, i] as const);
+            await p.screen('scout');
+            await p.page.evaluate(() => [...document.querySelectorAll<HTMLElement>('.pass')].slice(0, 3).forEach((el) => el.click()));
+            await p.shot(`labels-${i + 1}`);
+          }
+        }
         await p.page.evaluate(() => {
           kuluar.auto = true;
           kuluar.go();

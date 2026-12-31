@@ -25,7 +25,7 @@ export class Labels {
       const limit = signOf(p);
       const what = p.type === 'cliff' ? `${metres(p.h)} ${t.metre}` : t.passes[p.type];
       const b = h('button', { type: 'button', 'data-nav': true, 'aria-pressed': 'false', 'aria-label': `${t.passes[p.type]} ${what} ${limit || ''}`, onclick: () => toggle(p) }, limit ? h('span.limit', null, String(limit)) : null, h('span.what', null, what), svg(FLAG, 'flag'));
-      b.className = `pass ${p.type}`;
+      b.className = `pass ${p.type}${limit ? ' signed' : ''}`;
       this.buttons.set(p.i, b);
       this.root.append(b);
     }

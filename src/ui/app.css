@@ -112,8 +112,8 @@ h1 { font-size: 4.2em; }
 
 /* ---- Looking at the mountain ---- */
 .labels { position: absolute; top: 0; left: 0; width: 0; height: 0; }
-.pass { position: absolute; top: 0; left: 0; display: flex; align-items: center; gap: 0.3em; padding: 0.2em 0.5em 0.2em 0.25em; border-radius: 1.4em; background: var(--paper); font-weight: 700; line-height: 1.1; white-space: nowrap; box-shadow: 0 0 0 1px var(--hair); }
-.pass.chute, .pass.wood, .pass.open { padding-left: 0.6em; }
+.pass { position: absolute; top: 0; left: 0; display: flex; align-items: center; gap: 0.3em; padding: 0.2em 0.6em; border-radius: 1.4em; background: var(--paper); font-weight: 700; line-height: 1.1; white-space: nowrap; box-shadow: 0 0 0 1px var(--hair); }
+.pass.signed { padding: 0.2em 0.5em 0.2em 0.25em; }
 .limit { min-width: 2.25em; height: 2.25em; border: 0.22em solid #d8231f; border-radius: 1.2em; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 0.94em; background: #fff; }
 .pass .flag { display: none; }
 .pass .flag svg { width: 1.3em; height: 1.3em; }
@@ -121,9 +121,10 @@ h1 { font-size: 4.2em; }
 .pass[aria-pressed='true'] { background: var(--flag); box-shadow: 0 0 0 0.14em var(--ink); }
 .pass[aria-pressed='true'] .flag { display: flex; }
 .pass:focus-visible, .tv .pass:focus { z-index: 2; outline-offset: 0.18em; }
-[data-kind='tall'] .pass, [data-kind='low'] .pass { flex-direction: column; gap: 0; padding: 0.14em 0.3em 0.2em; border-radius: 0.7em; font-size: 0.86em; }
-[data-kind='tall'] .limit, [data-kind='low'] .limit { min-width: 2.1em; height: 2.1em; }
-[data-kind='tall'] .pass[aria-pressed='true'] .flag, [data-kind='low'] .pass[aria-pressed='true'] .flag { position: absolute; top: -0.85em; right: -0.55em; }
+/* One line everywhere: a tall sign would lie on the label of the band above. */
+[data-kind='tall'] .pass, [data-kind='low'] .pass { gap: 0.25em; padding: 0.12em 0.5em 0.14em; font-size: 0.84em; }
+[data-kind='tall'] .pass.signed, [data-kind='low'] .pass.signed { padding: 0.12em 0.4em 0.14em 0.2em; }
+[data-kind='tall'] .limit, [data-kind='low'] .limit { min-width: 1.9em; height: 1.9em; }
 .mirror { font-weight: 700; }
 .left { font-weight: 800; }
 [data-kind='tall'] .extra, [data-kind='low'] .extra { display: none; }

@@ -115,7 +115,8 @@ Short notes on choices that are not obvious from the code.
 - A cup takes about nine minutes: six descents of 50 to 60 s, some 10 s for the lines and the table after each, and half a
   minute for a look at every mountain. This is a sum, not a measurement: how long a person looks, only a person knows.
 - On the first start «Race» asks about the exercises once. An address with a mountain in it opens the mountain at once.
-- The rows of labels on the mountain move apart by themselves; on a phone a press beside a label takes the nearest pass.
+- The rows of labels on the mountain move apart by themselves, and each label is one line high, or it would lie on the band above;
+  on a phone a press beside a label takes the nearest pass.
 - The mouse steers from where it was at the start, and «Again» lies by the left edge of the window: a full press to that
   side fits into the room there is before the edge, or nobody could turn left after «Again».
 - For 0.65 s after the finish OK and Space do nothing: they still belong to the last jump.
