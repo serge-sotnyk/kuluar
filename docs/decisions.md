@@ -152,6 +152,10 @@ Short notes on choices that are not obvious from the code.
 - The brightest snow is squeezed under 1 (`tone`), otherwise the sunny side burns out and its relief is lost.
 - The woods of the far slopes are painted on the ground, trees stand only near. The mist in the valley hides where one
   ends and the other begins, and costs nothing.
+- Measured on a television (Xiaomi MiTV-MSSP1, Android 9, WebView 138) with the APK 1.0.3 on 1 January 2027: the picture
+  `auto`, which is *simple* at 1280×720 there, the Carpathians, «Легко», one descent of 66 s to the finish with nothing
+  pressed. 34 frames a second on average, 1% late, the longest 83 ms, 47 to 61 thousand triangles seen on that mountain. So the even 30 holds
+  there. The other lands, the harder levels and *plain* were not measured.
 
 ## Repository
 
@@ -161,6 +165,7 @@ Short notes on choices that are not obvious from the code.
 
 1. **The TV.** Install the APK, turn on the frame counter in the settings, ride with the picture «проста» and then
    «найпростіша». The settings show the last descent: frames a second, late frames, the longest one. The aim is an even 30.
+   One easy descent in the Carpathians holds it (see «Drawing»); the other lands are still to be ridden.
 2. **The feel of a turn** with the mouse, with a finger and with a remote: nobody here has hands.
 3. **The flight**: does it save, does the word after a landing explain it, is 0.62 of the real pace right.
 4. **The ski that runs away** (a landing above 18 m/s across the slope, for example a 9 m cliff at 85 km/h): funny or not.
